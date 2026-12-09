@@ -46,6 +46,9 @@ export type StyleChanges = Partial<Pick<TextObject, 'fontSize' | 'bold'>> & { co
 
 export type Rect = Pick<CanvasObject, 'x' | 'y' | 'width' | 'height'>
 
+// Everything that can change on an existing object.
+export type ObjectChanges = Partial<Rect> & StyleChanges & { text?: string }
+
 export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 export type GestureMode = 'move' | Corner
 

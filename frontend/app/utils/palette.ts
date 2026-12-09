@@ -20,4 +20,14 @@ export const COLOR_PALETTES: Partial<Record<string, Record<string, string>>> = {
   'circle': CIRCLE_COLORS,
 }
 
-export const FONT_SIZES = { S: 14, M: 18, L: 24, XL: 32 } as const
+// Everyone else on a board gets a color for their cursor, selection and avatar.
+// It comes from the user id, so the same person always has the same color.
+const PEER_COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2']
+
+export function peerColor(userId: string) {
+  let hash = 0
+  for (const char of userId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return PEER_COLORS[hash % PEER_COLORS.length]!
+}
+
+export const FONT_SIZES ={ S: 14, M: 18, L: 24, XL: 32 } as const

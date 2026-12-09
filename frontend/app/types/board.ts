@@ -3,6 +3,8 @@ export interface Member {
   id: string
   name: string
   avatarUrl?: string
+  // Only in the overview: has this board open right now.
+  online?: boolean
 }
 
 // A board holds objects; every object belongs to exactly one board.

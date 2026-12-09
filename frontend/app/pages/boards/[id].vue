@@ -11,7 +11,9 @@ const VARIANTS: Record<BoardObject['type'], Component> = {
   'circle': CircleShape,
 }
 
-const { objects, load, addObject, resizeObject, updateText, updateStyle } = useBoard()
+const { objects, load, leave, addObject, resizeObject, updateText, updateStyle } = useBoard()
+// Leaving the board closes the live connection.
+onUnmounted(leave)
 const board = await useBoards().getBoard(useRoute().params.id as string)
 if (board) await load(board.id)
 
@@ -23,6 +25,27 @@ const editingId = ref<string | null>(null)
 
 const gesture = useObjectGesture(scale)
 useShortcuts(selectedId, editingId)
+
+const { peers, lockedBy, moveCursor, select } = usePresence()
+const { followingId } = useFollow(offset, scale)
+
+// The others see what this user selected, and may not touch it in the meantime.
+watch(selectedId, id => select(id))
+// If someone else got hold of the same object at the same moment, they keep it.
+watch(lockedBy, (locked) => {
+  if (!selectedId.value || !locked.has(selectedId.value)) return
+  selectedId.value = null
+  editingId.value = null
+})
+
+// The others see this pointer in canvas coordinates, so it points at the same spot however they zoom.
+function onPointerMove(event: PointerEvent) {
+  moveCursor((event.clientX - offset.value.x) / scale.value, (event.clientY - offset.value.y) / scale.value)
+}
+
+function onFollow(peerId: string) {
+  followingId.value = followingId.value === peerId ? null : peerId
+}
 
 const selectedObject = computed(() => objects.value.find(object => object.id === selectedId.value))
 
@@ -62,7 +85,14 @@ function onEdit(object: BoardObject) {
     </Button>
   </div>
   <div v-else>
-    <InfiniteCanvas v-model:scale="scale" v-model:offset="offset" @pointerdown="selectedId = null">
+    <!-- update:offset only comes from this user panning or zooming; that ends following someone. -->
+    <InfiniteCanvas
+      v-model:scale="scale"
+      v-model:offset="offset"
+      @update:offset="followingId = null"
+      @pointerdown="selectedId = null"
+      @pointermove="onPointerMove"
+    >
       <component
         :is="VARIANTS[object.type]"
         v-for="object in objects"
@@ -76,7 +106,17 @@ function onEdit(object: BoardObject) {
         @text="(text: string) => updateText(object.id, text)"
         @resize="(rect: Rect) => resizeObject(object.id, rect)"
       />
+      <LockedFrame
+        v-for="object in objects.filter(object => lockedBy.has(object.id))"
+        :key="`locked-${object.id}`"
+        :rect="object"
+        :peer="lockedBy.get(object.id)!"
+      />
+      <template v-for="peer in peers" :key="peer.id">
+        <PeerCursor v-if="peer.cursor" :peer="peer" :cursor="peer.cursor" :scale="scale" />
+      </template>
     </InfiniteCanvas>
+    <PeerAvatars :peers="peers" :following-id="followingId" @follow="onFollow" />
     <ObjectContextBar
       v-if="selectedObject"
       :object="selectedObject"
