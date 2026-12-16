@@ -2,24 +2,44 @@
 import type { CanvasObjectEmits, StickyNoteObject } from '~/types/canvas-object'
 import { Sparkles as SparklesIcon } from '@lucide/vue'
 
-// Only a sticky note can be summarized, so this event is not part of CanvasObjectEmits.
-interface StickyNoteEmits extends CanvasObjectEmits {
-  summarize: []
-}
-
 const props = defineProps<{ object: StickyNoteObject; selected: boolean; editing: boolean }>()
-const emit = defineEmits<StickyNoteEmits>()
+const emit = defineEmits<CanvasObjectEmits>()
+const { summarize } = useBoard()
 
 // A sticky note only grows downwards when its text needs more room.
 function onOverflow(height: number) {
   const { x, y, width } = props.object
   emit('resize', { x, y, width, height })
 }
+
+// The summary is only shown in the menu, to whoever asked. It is not stored and not sent to the others.
+const summary = ref('')
+const status = ref<'idle' | 'loading' | 'error'>('idle')
+
+// Every time the menu opens it starts fresh, because the text may have changed.
+function onOpen(open: boolean) {
+  if (!open) return
+  summary.value = ''
+  status.value = 'idle'
+}
+
+// preventDefault keeps the menu open, so the answer can appear in it.
+async function onSummarize(event: Event) {
+  event.preventDefault()
+  status.value = 'loading'
+  try {
+    summary.value = await summarize(props.object.text)
+    status.value = 'idle'
+  }
+  catch {
+    status.value = 'error'
+  }
+}
 </script>
 
 <template>
   <!-- Right click opens the menu. -->
-  <ContextMenu>
+  <ContextMenu @update:open="onOpen">
     <ContextMenuTrigger as-child>
       <CanvasObjectFrame
         :object="object"
@@ -42,11 +62,20 @@ function onOverflow(height: number) {
         />
       </CanvasObjectFrame>
     </ContextMenuTrigger>
-    <ContextMenuContent>
-      <ContextMenuItem :disabled="!object.text.trim()" @select="emit('summarize')">
+    <ContextMenuContent class="max-w-72">
+      <ContextMenuItem :disabled="!object.text.trim() || status === 'loading'" @select="onSummarize">
         <SparklesIcon />
         Zusammenfassen
       </ContextMenuItem>
+      <p v-if="status === 'loading'" class="px-2 py-1.5 text-sm text-muted-foreground">
+        Fasse zusammen …
+      </p>
+      <p v-else-if="status === 'error'" class="px-2 py-1.5 text-sm text-destructive">
+        Hat nicht geklappt. Versuch es gleich noch einmal.
+      </p>
+      <p v-else-if="summary" class="whitespace-pre-line px-2 py-1.5 text-sm">
+        {{ summary }}
+      </p>
     </ContextMenuContent>
   </ContextMenu>
 </template>

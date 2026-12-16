@@ -12,7 +12,7 @@ const VARIANTS: Record<BoardObject['type'], Component> = {
   'circle': CircleShape,
 }
 
-const { objects, load, close, addObject, resizeObject, updateText, updateStyle, summarize } = useBoard()
+const { objects, load, close, addObject, resizeObject, updateText, updateStyle } = useBoard()
 const { peers, followingId, sendCursor, hideCursor, sendViewport, sendSelection, follow } = usePresence()
 const board = await useBoards().getBoard(useRoute().params.id as string)
 if (board) await load(board.id)
@@ -88,17 +88,6 @@ watch(followedViewport, (viewport) => {
   offset.value = { x: window.innerWidth / 2 - viewport.x * viewport.scale, y: window.innerHeight / 2 - viewport.y * viewport.scale }
 })
 
-// The AI can take a few seconds or fail (e.g. credits used up); then nothing appears, so say so.
-async function onSummarize(object: BoardObject) {
-  if (object.type !== 'sticky-note' || !board) return
-  try {
-    await summarize(board.id, object)
-  }
-  catch {
-    window.alert('Zusammenfassen hat nicht geklappt. Versuch es gleich noch einmal.')
-  }
-}
-
 function onEdit(object: BoardObject) {
   if (lockedIds.value.has(object.id)) return
   selectedId.value = object.id
@@ -127,7 +116,6 @@ function onEdit(object: BoardObject) {
         @edit-end="editingId = null"
         @text="(text: string) => updateText(object.id, text)"
         @resize="(rect: Rect) => resizeObject(object.id, rect)"
-        @summarize="onSummarize(object)"
       />
       <RemoteSelections />
       <RemoteCursors :scale="scale" />
