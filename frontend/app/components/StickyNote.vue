@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { CanvasObjectEmits, StickyNoteObject } from '~/types/canvas-object'
 import { Sparkles as SparklesIcon } from '@lucide/vue'
+// Imported directly, not auto-imported: then the menu also works in a dev server that was
+// started before these components were added.
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '~/components/ui/context-menu'
 
 // Only a sticky note can be summarized, so this event is not part of CanvasObjectEmits.
 interface StickyNoteEmits extends CanvasObjectEmits {
