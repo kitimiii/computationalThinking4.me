@@ -1,4 +1,4 @@
-import type { BoardObject, ObjectTemplate, Rect, StyleChanges, TextObject } from '~/types/canvas-object'
+import type { BoardObject, ObjectTemplate, Rect, StickyNoteObject, StyleChanges, TextObject } from '~/types/canvas-object'
 import type { ObjectCommand } from '~/types/live'
 
 const TEXT_DEFAULTS = { text: '', fontSize: FONT_SIZES.M, bold: false }
@@ -97,5 +97,12 @@ export function useBoard() {
     updateObject(id, changes)
   }
 
-  return { objects: readonly(objects), load, close, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle }
+  // The backend asks the AI agent; the frontend never sees the API key.
+  // The summary becomes a new sticky note right next to the old one, in the same look.
+  async function summarize(boardId: string, source: StickyNoteObject) {
+    const { summary } = await api<{ summary: string }>(`/boards/${boardId}/summarize`, { method: 'POST', body: { text: source.text } })
+    insert({ ...source, id: crypto.randomUUID(), x: source.x + source.width + GRID_SIZE, text: summary })
+  }
+
+  return { objects: readonly(objects), load, close, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle, summarize }
 }

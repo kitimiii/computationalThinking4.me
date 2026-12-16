@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { summarize } from './ai.js'
 import { liveMembers } from './live.js'
 import { type Env, requireBoardMember } from './middleware.js'
 import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, listBoards, listObjects, renameBoard } from './storage.js'
@@ -55,6 +56,14 @@ boards.delete('/:id', async (c) => {
   const deleted = await deleteBoard(c.req.param('id'))
   if (!deleted) return c.json({ error: 'Board not found' }, 404)
   return c.body(null, 204)
+})
+
+// Sends the text to the AI agent and returns its summary. Under /:id/, so only members may use it
+// (it costs credits). The frontend puts the answer on a new sticky note.
+boards.post('/:id/summarize', async (c) => {
+  const { text } = await c.req.json()
+  if (typeof text !== 'string' || !text.trim()) return c.json({ error: 'Nothing to summarize' }, 400)
+  return c.json({ summary: await summarize(text) })
 })
 
 boards.get('/:id/objects', async (c) => {
