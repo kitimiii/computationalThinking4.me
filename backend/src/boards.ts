@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { askAgent, type ChatMessage } from './agent.js'
 import { summarize } from './ai.js'
 import { liveMembers } from './live.js'
 import { type Env, requireBoardMember } from './middleware.js'
@@ -64,6 +65,23 @@ boards.post('/:id/summarize', async (c) => {
   const { text } = await c.req.json()
   if (typeof text !== 'string' || !text.trim()) return c.json({ error: 'Nothing to summarize' }, 400)
   return c.json({ summary: await summarize(text) })
+})
+
+// The chat with the AI agent. The frontend sends the whole conversation every time; nothing is stored.
+// selectedId and center tell the agent what "this" means and where new objects go.
+// Under /:id/, so only members of the board may let the agent change it.
+boards.post('/:id/agent', async (c) => {
+  const { messages, selectedId, center } = await c.req.json()
+  const valid = Array.isArray(messages) && messages.length > 0 && messages.every((message: ChatMessage) =>
+    (message?.role === 'user' || message?.role === 'assistant') && typeof message.content === 'string')
+  if (!valid) return c.json({ error: 'Agent needs messages' }, 400)
+  const reply = await askAgent({
+    boardId: c.req.param('id'),
+    user: c.get('user'),
+    selectedId: typeof selectedId === 'string' ? selectedId : null,
+    center: typeof center?.x === 'number' && typeof center?.y === 'number' ? center : { x: 0, y: 0 },
+  }, messages)
+  return c.json({ reply })
 })
 
 boards.get('/:id/objects', async (c) => {

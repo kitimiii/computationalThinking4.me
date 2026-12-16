@@ -7,10 +7,12 @@ import { type BoardObject, deleteObject, insertObject, type Member, updateObject
 // create, update and delete are stored; cursor, viewport and select only exist while someone is there.
 // viewport: the canvas point in the middle of the window and the zoom, so others can follow.
 type Viewport = { x: number; y: number; scale: number }
-type Command =
+export type ObjectCommand =
   | { type: 'create'; object: BoardObject }
   | { type: 'update'; id: string; changes: Record<string, unknown> }
   | { type: 'delete'; id: string }
+type Command =
+  | ObjectCommand
   | { type: 'cursor'; x: number; y: number }
   | { type: 'cursor-hide' }
   | ({ type: 'viewport' } & Viewport)
@@ -42,7 +44,8 @@ const SAVE_DELAY = 300
 const pendingSaves = new Map<string, { changes: Record<string, unknown>; timer: ReturnType<typeof setTimeout> }>()
 
 // Sends to everyone in the room except the sender, who has already applied the change.
-function broadcast(boardId: string, sender: WSContext, message: object) {
+// Without a sender (the AI agent), everyone gets it.
+function broadcast(boardId: string, sender: WSContext | null, message: object) {
   for (const socket of rooms.get(boardId)?.keys() ?? []) {
     if (socket !== sender) socket.send(JSON.stringify(message))
   }
@@ -64,21 +67,42 @@ function scheduleSave(boardId: string, id: string, changes: Record<string, unkno
   pendingSaves.set(id, { changes: merged, timer })
 }
 
-function handle(boardId: string, socket: WSContext, connection: Connection, command: Command) {
+// The one way an object changes: passed on to the room right away, then stored.
+// The browsers use it through the WebSocket, the AI agent calls it directly (see agent.ts).
+// The promise ends once the change is stored; an update is only stored after SAVE_DELAY.
+export async function runObjectCommand(boardId: string, sender: WSContext | null, command: ObjectCommand) {
   if (command.type === 'create' && typeof command.object?.id === 'string') {
-    broadcast(boardId, socket, command)
-    insertObject(boardId, command.object).catch(logError)
+    broadcast(boardId, sender, command)
+    await insertObject(boardId, command.object)
   }
   if (command.type === 'update' && typeof command.id === 'string') {
     const changes = Object.fromEntries(Object.entries(command.changes ?? {}).filter(([key]) => EDITABLE.includes(key)))
-    broadcast(boardId, socket, { type: 'update', id: command.id, changes })
+    broadcast(boardId, sender, { type: 'update', id: command.id, changes })
     scheduleSave(boardId, command.id, changes)
   }
   if (command.type === 'delete' && typeof command.id === 'string') {
     clearTimeout(pendingSaves.get(command.id)?.timer)
     pendingSaves.delete(command.id)
-    broadcast(boardId, socket, command)
-    deleteObject(boardId, command.id).catch(logError)
+    broadcast(boardId, sender, command)
+    await deleteObject(boardId, command.id)
+  }
+}
+
+// The database is up to SAVE_DELAY behind; this adds the changes that are not stored yet.
+export function withPendingChanges(objects: BoardObject[]) {
+  return objects.map(object => ({ ...object, ...pendingSaves.get(object.id)?.changes }))
+}
+
+// Objects that someone else has selected right now, with the name of who has them.
+// My own selection, in any of my windows, is not a lock for me.
+export function lockedObjects(boardId: string, userId: string) {
+  const others = [...(rooms.get(boardId)?.values() ?? [])].filter(connection => connection.user.id !== userId)
+  return new Map(others.filter(connection => connection.selectedId).map(connection => [connection.selectedId!, connection.user.name]))
+}
+
+function handle(boardId: string, socket: WSContext, connection: Connection, command: Command) {
+  if (command.type === 'create' || command.type === 'update' || command.type === 'delete') {
+    runObjectCommand(boardId, socket, command).catch(logError)
   }
   // Not stored at all: the others only need to know where the pointer is right now.
   if (command.type === 'cursor') {

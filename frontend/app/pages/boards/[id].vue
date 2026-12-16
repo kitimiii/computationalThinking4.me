@@ -3,7 +3,7 @@ import type { Component } from 'vue'
 import type { BoardObject, GestureMode, ObjectTemplate, Rect } from '~/types/canvas-object'
 import type { Viewport } from '~/types/live'
 import { House as HouseIcon } from '@lucide/vue'
-import { CircleShape, PlainText, StickyNote } from '#components'
+import { AgentChat, CircleShape, PlainText, StickyNote } from '#components'
 
 // Which component renders which variant of canvas object.
 const VARIANTS: Record<BoardObject['type'], Component> = {
@@ -140,6 +140,7 @@ function onEdit(object: BoardObject) {
     />
     <ObjectToolbar @add="onAdd" />
     <PresenceBar />
+    <AgentChat :board-id="board.id" :context="() => ({ selectedId, center: myViewport() })" />
     <NuxtLink
       to="/"
       aria-label="Back to all boards"
