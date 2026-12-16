@@ -1,4 +1,4 @@
-import type { BoardObject, ObjectTemplate, Rect, StyleChanges, TextObject } from '~/types/canvas-object'
+import type { BoardObject, ObjectTemplate, Rect, StickyNoteObject, StyleChanges, TextObject } from '~/types/canvas-object'
 import type { ObjectCommand } from '~/types/live'
 
 const TEXT_DEFAULTS = { text: '', fontSize: FONT_SIZES.M, bold: false }
@@ -20,8 +20,6 @@ type ObjectChanges = Partial<Rect> & StyleChanges & { text?: string }
 export function useBoard() {
   const api = $fetch.create({ baseURL: useRuntimeConfig().public.apiBase, credentials: 'include' })
   const objects = useState<BoardObject[]>('objects', () => [])
-  // Which board is open, so summarize knows where to ask.
-  const boardId = useState<string | null>('boardId', () => null)
   const live = useLive()
   const presence = usePresence()
 
@@ -29,7 +27,6 @@ export function useBoard() {
   // Changes to objects are applied here, everything about who is there goes to usePresence.
   async function load(id: string) {
     presence.clear()
-    boardId.value = id
     await live.connect(id, message => (message.type === 'create' || message.type === 'update' || message.type === 'delete' ? apply(message) : presence.receive(message)))
     objects.value = await api<BoardObject[]>(`/boards/${id}/objects`)
   }
@@ -101,10 +98,10 @@ export function useBoard() {
   }
 
   // The backend asks the AI agent; the frontend never sees the API key.
-  // Only returns the summary: it is shown in the menu and does not change the board.
-  async function summarize(text: string) {
-    const { summary } = await api<{ summary: string }>(`/boards/${boardId.value}/summarize`, { method: 'POST', body: { text } })
-    return summary
+  // The summary becomes a new sticky note right next to the old one, in the same look.
+  async function summarize(boardId: string, source: StickyNoteObject) {
+    const { summary } = await api<{ summary: string }>(`/boards/${boardId}/summarize`, { method: 'POST', body: { text: source.text } })
+    insert({ ...source, id: crypto.randomUUID(), x: source.x + source.width + GRID_SIZE, text: summary })
   }
 
   return { objects: readonly(objects), load, close, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle, summarize }

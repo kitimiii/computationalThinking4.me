@@ -59,7 +59,7 @@ boards.delete('/:id', async (c) => {
 })
 
 // Sends the text to the AI agent and returns its summary. Under /:id/, so only members may use it
-// (it costs credits). The frontend shows the answer in the sticky note's menu.
+// (it costs credits). The frontend puts the answer on a new sticky note.
 boards.post('/:id/summarize', async (c) => {
   const { text } = await c.req.json()
   if (typeof text !== 'string' || !text.trim()) return c.json({ error: 'Nothing to summarize' }, 400)
